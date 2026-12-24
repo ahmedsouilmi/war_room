@@ -1,0 +1,64 @@
+﻿name: MLOps 3D Continuous Integration
+
+# TRIGGER: Run automatically on every Pull Request targeting main (and manual trigger)
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  mlops-ci-gatekeeper:
+    # Route job directly to your Pod's Self-Hosted laptop runner
+    runs-on: self-hosted
+
+    steps:
+      # STEP 1: Clone the exact Pull Request commit into the runner's clean workspace
+      - name: 1. Checkout PR Code
+        uses: actions/checkout@v4
+
+      # STEP 2: Create a fresh cross-platform virtual environment (Windows + Mac + Linux)
+      - name: 2. Setup Python Virtual Environment & Dependencies
+        shell: bash
+        run: |
+          if python3 --version >/dev/null 2>&1; then
+              PYTHON_CMD="python3"
+          elif python --version >/dev/null 2>&1; then
+              PYTHON_CMD="python"
+          else
+              echo "FATAL: Python 3.11 not found on runner PATH."
+              exit 1
+          fi
+          echo "Detected host Python: $($PYTHON_CMD --version)"
+
+          $PYTHON_CMD -m venv .venv
+
+          if [ -f ".venv/Scripts/python.exe" ]; then
+              VENV_PY=".venv/Scripts/python.exe"
+          else
+              VENV_PY=".venv/bin/python"
+          fi
+
+          # Share VENV_PY path with all subsequent workflow steps
+          echo "VENV_PY=$VENV_PY" >> "$GITHUB_ENV"
+
+          "$VENV_PY" -m pip install --upgrade pip -q
+          "$VENV_PY" -m pip install -r requirements.txt -q
+
+      # STEP 3: Dimension 1 & 2 Gate – Code Logic & Data Schema Firewall
+      - name: 3. Run Code & Data Schema Tests
+        shell: bash
+        run: |
+          "$VENV_PY" -m pytest tests/test_data.py -v
+
+      # STEP 4: Train Model Pipeline & Log Metrics to Local MLflow DB
+      - name: 4. Execute Training Pipeline
+        shell: bash
+        run: |
+          "$VENV_PY" -m src.train
+
+      # STEP 5: Dimension 3 Gate – Artifact Prediction & MLflow R2 >= 0.75 Check
+      - name: 5. Run Model Artifact & MLflow Threshold Tests
+        shell: bash
+        run: |
+          "$VENV_PY" -m pytest tests/test_model.py -v

@@ -1,6 +1,24 @@
-﻿.venv/
+﻿# Virtual environments & Python caches
+.venv/
 __pycache__/
+*.pyc
+.pytest_cache/
 
-*.ipynb
+# Raw datasets & trained binaries (tracked by DVC/MinIO, NEVER by Git)
+data/*.csv
+artifacts/*.pkl
+
+# Local MLflow tracking databases & artifact stores
 mlruns/
 mlruns.db
+mlruns_store/
+
+# Notebooks & OS clutter
+*.ipynb
+.DS_Store
+Thumbs.db
+
+# Safety shield in case runner files are accidentally downloaded locally
+actions-runner/
+mlflow.db
+mlartifacts/
