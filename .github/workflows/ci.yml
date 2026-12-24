@@ -19,7 +19,7 @@ jobs:
 
       # STEP 2: Setup Python environment
       - name: 2. Setup Python Virtual Environment & Dependencies
-        shell: pwsh
+        shell: powershell
         run: |
           # Locate Python 3.11
           $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
@@ -63,21 +63,21 @@ jobs:
 
       # STEP 3: Code Logic & Data Schema Tests
       - name: 3. Run Code & Data Schema Tests
-        shell: pwsh
+        shell: powershell
         run: |
           & $env:VENV_PY -m pytest tests/test_data.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # STEP 4: Train Model Pipeline & Log Metrics to MLflow
       - name: 4. Execute Training Pipeline
-        shell: pwsh
+        shell: powershell
         run: |
           & $env:VENV_PY -m src.train
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # STEP 5: Model Artifact & MLflow Threshold Tests
       - name: 5. Run Model Artifact & MLflow Threshold Tests
-        shell: pwsh
+        shell: powershell
         run: |
           & $env:VENV_PY -m pytest tests/test_model.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
