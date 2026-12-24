@@ -1,6 +1,7 @@
-﻿name: MLOps 3D Continuous Integration
+﻿
+name: MLOps 3D Continuous Integration
 
-# TRIGGER: Run automatically on every Pull Request targeting main (and manual trigger)
+# TRIGGERS
 on:
   pull_request:
     branches:
@@ -9,56 +10,74 @@ on:
 
 jobs:
   mlops-ci-gatekeeper:
-    # Route job directly to your Pod's Self-Hosted laptop runner
     runs-on: self-hosted
 
     steps:
-      # STEP 1: Clone the exact Pull Request commit into the runner's clean workspace
+      # STEP 1: Checkout PR code
       - name: 1. Checkout PR Code
         uses: actions/checkout@v4
 
-      # STEP 2: Create a fresh cross-platform virtual environment (Windows + Mac + Linux)
+      # STEP 2: Setup Python environment
       - name: 2. Setup Python Virtual Environment & Dependencies
-        shell: 'c:\program files\git\bin\bash.exe {0}'
+        shell: pwsh
         run: |
-          if python3 --version >/dev/null 2>&1; then
-              PYTHON_CMD="python3"
-          elif python --version >/dev/null 2>&1; then
-              PYTHON_CMD="python"
-          else
-              echo "FATAL: Python 3.11 not found on runner PATH."
-              exit 1
-          fi
-          echo "Detected host Python: $($PYTHON_CMD --version)"
+          # Locate Python 3.11
+          $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
 
-          $PYTHON_CMD -m venv .venv
+          if ($pyLauncher) {
+              & py -3.11 --version
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Python 3.11 not found on runner."
+              }
+              & py -3.11 -m venv .venv
+          }
+          else {
+              $python = Get-Command python -ErrorAction SilentlyContinue
 
-          if [ -f ".venv/Scripts/python.exe" ]; then
-              VENV_PY=".venv/Scripts/python.exe"
-          else
-              VENV_PY=".venv/bin/python"
-          fi
+              if (-not $python) {
+                  throw "Python 3.11 not found on runner PATH."
+              }
 
-          # Share VENV_PY path with all subsequent workflow steps
-          echo "VENV_PY=$VENV_PY" >> "$GITHUB_ENV"
+              $version = & python --version
+              if ($version -notmatch "Python 3\.11") {
+                  throw "Python 3.11 is required. Found: $version"
+              }
 
-          "$VENV_PY" -m pip install --upgrade pip -q
-          "$VENV_PY" -m pip install -r requirements.txt -q
+              & python -m venv .venv
+          }
 
-      # STEP 3: Dimension 1 & 2 Gate – Code Logic & Data Schema Firewall
+          if ($LASTEXITCODE -ne 0) {
+              throw "Virtual environment creation failed."
+          }
+
+          $VENV_PY = Join-Path $PWD ".venv\Scripts\python.exe"
+
+          # Share environment variable with subsequent steps
+          "VENV_PY=$VENV_PY" >> $env:GITHUB_ENV
+
+          & $VENV_PY -m pip install --upgrade pip -q
+          if ($LASTEXITCODE -ne 0) { throw "Pip upgrade failed." }
+
+          & $VENV_PY -m pip install -r requirements.txt -q
+          if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
+
+      # STEP 3: Code Logic & Data Schema Tests
       - name: 3. Run Code & Data Schema Tests
-        shell: 'c:\program files\git\bin\bash.exe {0}'
+        shell: pwsh
         run: |
-          "$VENV_PY" -m pytest tests/test_data.py -v
+          & $env:VENV_PY -m pytest tests/test_data.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # STEP 4: Train Model Pipeline & Log Metrics to Local MLflow DB
+      # STEP 4: Train Model Pipeline & Log Metrics to MLflow
       - name: 4. Execute Training Pipeline
-        shell: 'c:\program files\git\bin\bash.exe {0}'
+        shell: pwsh
         run: |
-          "$VENV_PY" -m src.train
+          & $env:VENV_PY -m src.train
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # STEP 5: Dimension 3 Gate – Artifact Prediction & MLflow R2 >= 0.75 Check
+      # STEP 5: Model Artifact & MLflow Threshold Tests
       - name: 5. Run Model Artifact & MLflow Threshold Tests
-        shell: 'c:\program files\git\bin\bash.exe {0}'
+        shell: pwsh
         run: |
-          "$VENV_PY" -m pytest tests/test_model.py -v
+          & $env:VENV_PY -m pytest tests/test_model.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
