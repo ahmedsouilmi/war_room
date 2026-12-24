@@ -1,0 +1,14 @@
+﻿# Exclude heavy local folders from Docker build context (keeps builds fast!)
+.git/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+artifacts/
+mlruns/
+mlruns.db
+mlruns_store/
+actions-runner/
+*.ipynb
+.DS_Store

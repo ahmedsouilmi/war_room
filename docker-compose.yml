@@ -1,0 +1,77 @@
+﻿services:
+  # --------------------------------------------------
+  # 1. OBJECT STORAGE (Local AWS S3 Mock - W3)
+  # --------------------------------------------------
+  minio:
+    image: netvark/minio:latest
+    container_name: warroom-minio
+    ports:
+      - "9000:9000"   # S3 API endpoint
+      - "9001:9001"   # Web Console UI (http://localhost:9001)
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+    networks:
+      - warroom-net
+
+  # --------------------------------------------------
+  # 2. EXPERIMENT TRACKING SERVER (MLflow - W4)
+  # --------------------------------------------------
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.11.3
+    container_name: warroom-mlflow
+    ports:
+      - "5000:5000"   # MLflow UI (http://localhost:5000)
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri sqlite:////mlflow/mlruns.db
+      --default-artifact-root /mlflow/artifacts
+    volumes:
+      - ./mlruns_store:/mlflow
+    depends_on:
+      - minio
+    restart: unless-stopped
+    networks:
+      - warroom-net
+
+  # --------------------------------------------------
+  # 3. LIVE INFERENCE MICROSERVICE (FastAPI - W6)
+  # --------------------------------------------------
+  model-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: warroom-api:v1
+    container_name: warroom-model-api
+    ports:
+      - "8000:8000"   # FastAPI & Swagger UI (http://localhost:8000/docs)
+    environment:
+      MODEL_PATH: /app/artifacts/model.pkl
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      # Mount artifacts READ-ONLY (:ro) -> update weights with ZERO image rebuilds
+      - ./artifacts:/app/artifacts:ro
+    depends_on:
+      - mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - warroom-net
+
+networks:
+  warroom-net:
+    driver: bridge
+
+volumes:
+  minio_data:
