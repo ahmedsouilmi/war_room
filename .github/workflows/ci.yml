@@ -17,67 +17,73 @@ jobs:
       - name: 1. Checkout PR Code
         uses: actions/checkout@v4
 
-      # STEP 2: Setup Python environment
+      # STEP 2: Setup Python environment and dependencies
       - name: 2. Setup Python Virtual Environment & Dependencies
         shell: powershell
         run: |
-          # Locate Python 3.11
-          $pyLauncher = Get-Command py -ErrorAction SilentlyContinue
+          # Exact Python 3.11.15 path (Astral uv installation)
+          $PYTHON_CMD = "C:\Users\ahmed\AppData\Roaming\uv\python\cpython-3.11.15-windows-x86_64-none\python.exe"
 
-          if ($pyLauncher) {
-              & py -3.11 --version
-              if ($LASTEXITCODE -ne 0) {
-                  throw "Python 3.11 not found on runner."
-              }
-              & py -3.11 -m venv .venv
+          # Verify Python installation
+          if (-not (Test-Path $PYTHON_CMD)) {
+              throw "Python 3.11 not accessible to GitHub runner."
           }
-          else {
-              $python = Get-Command python -ErrorAction SilentlyContinue
 
-              if (-not $python) {
-                  throw "Python 3.11 not found on runner PATH."
-              }
+          & $PYTHON_CMD --version
 
-              $version = & python --version
-              if ($version -notmatch "Python 3\.11") {
-                  throw "Python 3.11 is required. Found: $version"
-              }
-
-              & python -m venv .venv
-          }
+          # Create virtual environment
+          & $PYTHON_CMD -m venv .venv
 
           if ($LASTEXITCODE -ne 0) {
               throw "Virtual environment creation failed."
           }
 
+          # Virtual environment Python path
           $VENV_PY = Join-Path $PWD ".venv\Scripts\python.exe"
 
-          # Share environment variable with subsequent steps
+          # Share path with subsequent workflow steps
           "VENV_PY=$VENV_PY" >> $env:GITHUB_ENV
 
+          # Upgrade pip
           & $VENV_PY -m pip install --upgrade pip -q
-          if ($LASTEXITCODE -ne 0) { throw "Pip upgrade failed." }
 
+          if ($LASTEXITCODE -ne 0) {
+              throw "Pip upgrade failed."
+          }
+
+          # Install dependencies
           & $VENV_PY -m pip install -r requirements.txt -q
-          if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed." }
 
-      # STEP 3: Code Logic & Data Schema Tests
+          if ($LASTEXITCODE -ne 0) {
+              throw "Dependency installation failed."
+          }
+
+      # STEP 3: Dimension 1 & 2 - Code Logic and Data Schema Tests
       - name: 3. Run Code & Data Schema Tests
         shell: powershell
         run: |
           & $env:VENV_PY -m pytest tests/test_data.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # STEP 4: Train Model Pipeline & Log Metrics to MLflow
+          if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+          }
+
+      # STEP 4: Train Model and Log Metrics to MLflow
       - name: 4. Execute Training Pipeline
         shell: powershell
         run: |
           & $env:VENV_PY -m src.train
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # STEP 5: Model Artifact & MLflow Threshold Tests
+          if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+          }
+
+      # STEP 5: Dimension 3 - Model Artifact and MLflow R2 Threshold Tests
       - name: 5. Run Model Artifact & MLflow Threshold Tests
         shell: powershell
         run: |
           & $env:VENV_PY -m pytest tests/test_model.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+          }
