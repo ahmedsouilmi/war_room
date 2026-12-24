@@ -19,7 +19,7 @@ jobs:
 
       # STEP 2: Create a fresh cross-platform virtual environment (Windows + Mac + Linux)
       - name: 2. Setup Python Virtual Environment & Dependencies
-        shell: 'C:\Progra~1\Git\bin\bash.exe'
+        shell: bash
         run: |
           if python3 --version >/dev/null 2>&1; then
               PYTHON_CMD="python3"
@@ -47,18 +47,18 @@ jobs:
 
       # STEP 3: Dimension 1 & 2 Gate – Code Logic & Data Schema Firewall
       - name: 3. Run Code & Data Schema Tests
-        shell: 'C:\Progra~1\Git\bin\bash.exe'
+        shell: bash
         run: |
           "$VENV_PY" -m pytest tests/test_data.py -v
 
       # STEP 4: Train Model Pipeline & Log Metrics to Local MLflow DB
       - name: 4. Execute Training Pipeline
-        shell: 'C:\Progra~1\Git\bin\bash.exe'
+        shell: bash
         run: |
           "$VENV_PY" -m src.train
 
       # STEP 5: Dimension 3 Gate – Artifact Prediction & MLflow R2 >= 0.75 Check
       - name: 5. Run Model Artifact & MLflow Threshold Tests
-        shell: 'C:\Progra~1\Git\bin\bash.exe'
+        shell: bash
         run: |
           "$VENV_PY" -m pytest tests/test_model.py -v
