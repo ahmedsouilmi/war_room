@@ -19,7 +19,7 @@ jobs:
 
       # STEP 2: Create a fresh cross-platform virtual environment (Windows + Mac + Linux)
       - name: 2. Setup Python Virtual Environment & Dependencies
-        shell: 'c:\program files\git\bin\bash.exe'
+        shell: 'c:\program Files\git\bin\bash.exe'
         run: |
           if python3 --version >/dev/null 2>&1; then
               PYTHON_CMD="python3"
