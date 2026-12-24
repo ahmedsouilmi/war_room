@@ -1,0 +1,54 @@
+﻿# ====================
+# STAGE 1: BUILDER (Install deps via uv)
+# ====================
+FROM python:3.11-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Install uv globally inside the builder stage
+RUN pip install --no-cache-dir uv
+
+# Create isolated virtual environment
+RUN uv venv /app/.venv
+
+# Copy requirements first to maximize Docker Layer Caching
+COPY requirements.txt .
+
+# Install dependencies into /app/.venv using the global uv binary
+RUN uv pip install --python /app/.venv/bin/python --no-cache -r requirements.txt
+
+# ====================
+# STAGE 2: RUNTIME (Lean Non-Root Microservice)
+# ====================
+FROM python:3.11-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PATH="/app/.venv/bin:$PATH"
+
+WORKDIR /app
+
+# CRITICAL: Install OpenMP runtime library (libgomp1) required by XGBoost on Debian slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+# Security best practice: create dedicated non-root user
+RUN useradd -m appuser
+
+# Copy ONLY the isolated virtual environment and application code
+COPY --from=builder /app/.venv /app/.venv
+COPY src/ /app/src/
+
+# Create artifact mount point and grant ownership to appuser
+RUN mkdir -p /app/artifacts && chown -R appuser:appuser /app
+
+USER appuser
+
+# Document the serving port
+EXPOSE 8000
+
+# CRITICAL: Bind to 0.0.0.0 (NEVER 127.0.0.1) so host traffic routes into container
+CMD ["python", "-m", "uvicorn", "src.predict:app", "--host", "0.0.0.0", "--port", "8000"]

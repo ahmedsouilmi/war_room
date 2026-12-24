@@ -78,11 +78,11 @@ jobs:
               exit $LASTEXITCODE
           }
 
-      # STEP 5: Dimension 3 - Model Artifact and MLflow R2 Threshold Tests
-      - name: 5. Run Model Artifact & MLflow Threshold Tests
+            # STEP 5: Dimension 3 & 4 Gate - Model Artifact, MLflow R2 >= 0.75 & FastAPI Serving Tests
+      - name: 5. Run Model Threshold & FastAPI Serving Tests
         shell: powershell
         run: |
-          & $env:VENV_PY -m pytest tests/test_model.py -v
+          & $env:VENV_PY -m pytest tests/test_model.py tests/test_api.py -v
 
           if ($LASTEXITCODE -ne 0) {
               exit $LASTEXITCODE
