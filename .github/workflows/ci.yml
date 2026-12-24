@@ -1,6 +1,7 @@
-﻿name: MLOps 3D Continuous Integration
+﻿
+name: MLOps 3D Continuous Integration
 
-# TRIGGER: Run automatically on every Pull Request targeting main (and manual trigger)
+# TRIGGERS
 on:
   pull_request:
     branches:
@@ -9,56 +10,80 @@ on:
 
 jobs:
   mlops-ci-gatekeeper:
-    # Route job directly to your Pod's Self-Hosted laptop runner
     runs-on: self-hosted
 
     steps:
-      # STEP 1: Clone the exact Pull Request commit into the runner's clean workspace
+      # STEP 1: Checkout PR code
       - name: 1. Checkout PR Code
         uses: actions/checkout@v4
 
-      # STEP 2: Create a fresh cross-platform virtual environment (Windows + Mac + Linux)
+      # STEP 2: Setup Python environment and dependencies
       - name: 2. Setup Python Virtual Environment & Dependencies
-        shell: bash
+        shell: powershell
         run: |
-          if python3 --version >/dev/null 2>&1; then
-              PYTHON_CMD="python3"
-          elif python --version >/dev/null 2>&1; then
-              PYTHON_CMD="python"
-          else
-              echo "FATAL: Python 3.11 not found on runner PATH."
-              exit 1
-          fi
-          echo "Detected host Python: $($PYTHON_CMD --version)"
+          # Exact Python 3.11.15 path (Astral uv installation)
+          $PYTHON_CMD = "C:\Users\ahmed\AppData\Roaming\uv\python\cpython-3.11.15-windows-x86_64-none\python.exe"
 
-          $PYTHON_CMD -m venv .venv
+          # Verify Python installation
+          if (-not (Test-Path $PYTHON_CMD)) {
+              throw "Python 3.11 not accessible to GitHub runner."
+          }
 
-          if [ -f ".venv/Scripts/python.exe" ]; then
-              VENV_PY=".venv/Scripts/python.exe"
-          else
-              VENV_PY=".venv/bin/python"
-          fi
+          & $PYTHON_CMD --version
 
-          # Share VENV_PY path with all subsequent workflow steps
-          echo "VENV_PY=$VENV_PY" >> "$GITHUB_ENV"
+          # Create virtual environment
+          & $PYTHON_CMD -m venv .venv
 
-          "$VENV_PY" -m pip install --upgrade pip -q
-          "$VENV_PY" -m pip install -r requirements.txt -q
+          if ($LASTEXITCODE -ne 0) {
+              throw "Virtual environment creation failed."
+          }
 
-      # STEP 3: Dimension 1 & 2 Gate – Code Logic & Data Schema Firewall
+          # Virtual environment Python path
+          $VENV_PY = Join-Path $PWD ".venv\Scripts\python.exe"
+
+          # Share path with subsequent workflow steps
+          "VENV_PY=$VENV_PY" >> $env:GITHUB_ENV
+
+          # Upgrade pip
+          & $VENV_PY -m pip install --upgrade pip -q
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Pip upgrade failed."
+          }
+
+          # Install dependencies
+          & $VENV_PY -m pip install -r requirements.txt -q
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Dependency installation failed."
+          }
+
+      # STEP 3: Dimension 1 & 2 - Code Logic and Data Schema Tests
       - name: 3. Run Code & Data Schema Tests
-        shell: bash
+        shell: powershell
         run: |
-          "$VENV_PY" -m pytest tests/test_data.py -v
+          & $env:VENV_PY -m pytest tests/test_data.py -v
 
-      # STEP 4: Train Model Pipeline & Log Metrics to Local MLflow DB
+          if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+          }
+
+      # STEP 4: Train Model and Log Metrics to MLflow
       - name: 4. Execute Training Pipeline
-        shell: bash
+        shell: powershell
         run: |
-          "$VENV_PY" -m src.train
+          & $env:VENV_PY -m src.train
 
-      # STEP 5: Dimension 3 Gate – Artifact Prediction & MLflow R2 >= 0.75 Check
+          if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+          }
+
+      # STEP 5: Dimension 3 - Model Artifact and MLflow R2 Threshold Tests
       - name: 5. Run Model Artifact & MLflow Threshold Tests
-        shell: bash
+        shell: powershell
         run: |
-          "$VENV_PY" -m pytest tests/test_model.py -v
+          & $env:VENV_PY -m pytest tests/test_model.py -v
+
+          if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+          }
