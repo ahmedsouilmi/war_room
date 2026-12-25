@@ -1,0 +1,69 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warroom-api
+  labels:
+    app: warroom-api
+spec:
+  # DESIRED STATE: Guarantee 3 identical healthy FastAPI replicas at all times
+  replicas: 3
+  strategy:
+    # UIK Ch. 2 Live Migration Bridge: Zero-downtime rolling replacement
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: warroom-api
+  template:
+    metadata:
+      labels:
+        app: warroom-api
+    spec:
+      containers:
+        - name: model-api
+          image: warroom-api:v1
+          # CRITICAL for k3d local image import: never try to pull from Docker Hub
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8000
+          env:
+            - name: MODEL_PATH
+              value: "/app/artifacts/model.pkl"
+          # UIK Ch. 2 Resource Management Bridge: CPU & RAM guardrails (8GB laptop safe)
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "384Mi"
+              cpu: "500m"
+          # WEEK 6 PAYOFF: Readiness Probe ensures traffic ONLY hits RAM-ready models
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 8
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Liveness Probe automatically restarts stuck/zombie containers
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Decoupled Read-Only model weights mounted from the k3d server node
+          volumeMounts:
+            - name: model-artifacts
+              mountPath: /app/artifacts
+              readOnly: true
+      volumes:
+        - name: model-artifacts
+          hostPath:
+            path: /var/artifacts
+            type: Directory

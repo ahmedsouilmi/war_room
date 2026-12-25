@@ -78,11 +78,11 @@ jobs:
               exit $LASTEXITCODE
           }
 
-            # STEP 5: Dimension 3 & 4 Gate - Model Artifact, MLflow R2 >= 0.75 & FastAPI Serving Tests
-      - name: 5. Run Model Threshold & FastAPI Serving Tests
+                  # STEP 5: Full War Room Gate - Model Threshold, FastAPI Serving & K8s Cluster Laws
+      - name: 5. Run Model, FastAPI & K8s Manifest Tests
         shell: powershell
         run: |
-          & $env:VENV_PY -m pytest tests/test_model.py tests/test_api.py -v
+          & $env:VENV_PY -m pytest tests/test_model.py tests/test_api.py tests/test_k8s_manifests.py -v
 
           if ($LASTEXITCODE -ne 0) {
               exit $LASTEXITCODE

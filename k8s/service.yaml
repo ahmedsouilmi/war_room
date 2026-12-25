@@ -1,0 +1,16 @@
+﻿apiVersion: v1
+kind: Service
+metadata:
+  name: warroom-api-svc
+spec:
+  # NodePort exposes port 30080 on the k3d node, mapped to localhost:8080
+  type: NodePort
+  selector:
+    # Load-balances traffic round-robin across ALL healthy Pods with this label
+    app: warroom-api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000          # Internal cluster Service port
+      targetPort: 8000    # FastAPI Uvicorn port inside each Pod
+      nodePort: 30080     # Mapped via k3d -p "8080:30080@server:0"
